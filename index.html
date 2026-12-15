@@ -111,6 +111,7 @@
                     <input
                         id="barcodeInput"
                         type="text"
+                        inputmode="none"
                         autocomplete="off"
                         autocorrect="off"
                         autocapitalize="characters"
@@ -118,6 +119,9 @@
                         placeholder="Scan barcode here..."
                         class="w-full min-h-[54px] px-3.5 rounded-xl bg-slate-950 border-2 border-slate-700 focus:border-cyan-400 focus:outline-none text-white text-lg sm:text-xl font-mono font-bold tracking-wider placeholder:text-slate-500 placeholder:font-sans placeholder:text-base"
                     >
+                    <button id="softKeypadBtn" type="button" onclick="toggleManualKeypad()" class="min-h-[54px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-base active:scale-95 transition shrink-0" title="Show/Hide Keypad">
+                        ⌨️
+                    </button>
                     <button type="submit" class="min-h-[54px] px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 active:scale-95 text-slate-950 font-black text-sm uppercase tracking-wide shadow-lg transition shrink-0">
                         CHECK
                     </button>
@@ -282,3 +286,790 @@
             'B07AMB009': { code: 'B07AMB009', zone: 'AMBIENT', name: 'Sunflower Cooking Oil 1.5L', updatedAt: Date.now() }
         };
 
+        let itemDatabase = {};
+        let recentScans = [];
+        let soundEnabled = true;
+        let autoFocusEnabled = true;
+        let manualKeypadActive = false;
+        let autoEnterTimer = null;
+        let currentTab = 'scan';
+        let audioCtx = null;
+
+        function setSyncStatus(text, isError = false) {
+            const el = document.getElementById('syncStatusText');
+            if (!el) return;
+            el.textContent = text;
+            el.className = isError
+                ? 'text-[11px] text-amber-400 font-medium mt-0.5'
+                : 'text-[11px] text-emerald-400 font-medium mt-0.5';
+        }
+
+        async function pushItemToSheet(item) {
+            if (!GAS_WEB_APP_URL) return false;
+            try {
+                setSyncStatus('Saving to Sheet...');
+                await fetch(GAS_WEB_APP_URL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        code: item.code,
+                        zone: item.zone,
+                        name: item.name || ''
+                    })
+                });
+                setSyncStatus('Synced with Sheet');
+                return true;
+            } catch (err) {
+                setSyncStatus('Offline cache saved', true);
+                return false;
+            }
+        }
+
+        async function pushBulkToSheet(entries) {
+            if (!GAS_WEB_APP_URL || !entries.length) return;
+            try {
+                setSyncStatus('Uploading to Sheet...');
+                for (const [code, zone, name] of entries) {
+                    await fetch(GAS_WEB_APP_URL, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({ code, zone, name: name || '' })
+                    });
+                }
+                setSyncStatus('Synced with Sheet');
+            } catch (err) {
+                setSyncStatus('Local saved (Sync later)', true);
+            }
+        }
+
+        async function syncFromSheet(showFeedback = false) {
+            if (!GAS_WEB_APP_URL) return;
+            const icon = document.getElementById('syncIcon');
+            if (icon) icon.textContent = '⏳';
+            setSyncStatus('Syncing Sheet...');
+            try {
+                const res = await fetch(GAS_WEB_APP_URL + '?t=' + Date.now());
+                const data = await res.json();
+                if (data && data.ok && data.items && typeof data.items === 'object') {
+                    const merged = {};
+                    Object.keys(data.items).forEach((k, idx) => {
+                        const row = data.items[k];
+                        const code = normalizeCode(row.code || k);
+                        const zone = String(row.zone || '').trim().toUpperCase();
+                        if (code && ['CHILLER', 'FROZEN', 'AMBIENT'].includes(zone)) {
+                            merged[code] = {
+                                code,
+                                zone,
+                                name: String(row.name || '').trim(),
+                                updatedAt: Date.now() + idx
+                            };
+                        }
+                    });
+                    if (Object.keys(merged).length > 0) {
+                        itemDatabase = merged;
+                        saveDatabase();
+                    }
+                    setSyncStatus('Synced with Sheet');
+                    if (showFeedback) showToast('Google Sheet থেকে ডাটা সিঙ্ক হয়েছে!', '🔄');
+                } else {
+                    setSyncStatus('Sheet connected');
+                    if (showFeedback) showToast('Sheet-এ নতুন রো পাওয়া যায়নি', 'ℹ️');
+                }
+            } catch (err) {
+                setSyncStatus('Using local cache', true);
+                if (showFeedback) showToast('Sheet সিঙ্ক করা যায়নি, লোকাল ডাটা সচল আছে', '⚠️');
+            } finally {
+                if (icon) icon.textContent = '🔄';
+            }
+        }
+
+        function playBeep(type) {
+            if (!soundEnabled) return;
+            try {
+                if (!audioCtx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new AudioContext();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+
+                const now = audioCtx.currentTime;
+
+                if (type === 'FOUND_CHILLER' || type === 'FOUND_FROZEN' || type === 'FOUND_AMBIENT') {
+                    const osc1 = audioCtx.createOscillator();
+                    const gain1 = audioCtx.createGain();
+                    osc1.type = 'sine';
+                    osc1.frequency.setValueAtTime(880, now);
+                    osc1.frequency.setValueAtTime(1318.5, now + 0.08);
+                    gain1.gain.setValueAtTime(0.28, now);
+                    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+                    osc1.connect(gain1);
+                    gain1.connect(audioCtx.destination);
+                    osc1.start(now);
+                    osc1.stop(now + 0.25);
+                } else if (type === 'UNKNOWN') {
+                    [0, 0.16].forEach((offset) => {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'sawtooth';
+                        osc.frequency.setValueAtTime(210, now + offset);
+                        gain.gain.setValueAtTime(0.25, now + offset);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.13);
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start(now + offset);
+                        osc.stop(now + offset + 0.14);
+                    });
+                } else if (type === 'SAVED') {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(587.33, now);
+                    osc.frequency.setValueAtTime(880, now + 0.07);
+                    osc.frequency.setValueAtTime(1174.66, now + 0.14);
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                }
+            } catch (err) {
+                console.warn('Audio playback skipped:', err);
+            }
+        }
+
+        function loadAppState() {
+            try {
+                const rawDb = localStorage.getItem(STORAGE_KEY);
+                if (rawDb) {
+                    itemDatabase = JSON.parse(rawDb);
+                } else {
+                    itemDatabase = { ...DEFAULT_DEMO_ITEMS };
+                    saveDatabase();
+                }
+
+                const rawSettings = localStorage.getItem(SETTINGS_KEY);
+                if (rawSettings) {
+                    const parsed = JSON.parse(rawSettings);
+                    soundEnabled = parsed.soundEnabled !== undefined ? parsed.soundEnabled : true;
+                    autoFocusEnabled = parsed.autoFocusEnabled !== undefined ? parsed.autoFocusEnabled : true;
+                }
+            } catch (e) {
+                console.error('Error loading storage:', e);
+                itemDatabase = { ...DEFAULT_DEMO_ITEMS };
+            }
+            updateControlButtonsUI();
+            updateStatsUI();
+            renderDatabaseTable();
+        }
+
+        function saveDatabase() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(itemDatabase));
+            } catch (e) {
+                showToast('⚠️ Storage full! Export backup.', '⚠️');
+            }
+            updateStatsUI();
+            renderDatabaseTable();
+        }
+
+        function saveSettings() {
+            try {
+                localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+                    soundEnabled,
+                    autoFocusEnabled
+                }));
+            } catch (e) {}
+        }
+
+        function normalizeCode(raw) {
+            return String(raw || '').trim().toUpperCase();
+        }
+
+        function applyKeyboardMode(input) {
+            if (!input) return;
+            if (manualKeypadActive) {
+                input.setAttribute('inputmode', 'text');
+                input.removeAttribute('readonly');
+            } else {
+                input.setAttribute('inputmode', 'none');
+                input.setAttribute('readonly', 'readonly');
+            }
+        }
+
+        function toggleManualKeypad() {
+            const input = document.getElementById('barcodeInput');
+            const btn = document.getElementById('softKeypadBtn');
+            manualKeypadActive = !manualKeypadActive;
+            applyKeyboardMode(input);
+
+            if (manualKeypadActive) {
+                btn.className = 'min-h-[54px] px-3 rounded-xl bg-amber-500/20 border border-amber-400 text-amber-300 font-bold text-base active:scale-95 transition shrink-0';
+                input.focus();
+                showToast('সফট কিবোর্ড সক্রিয় (স্ক্যানে অটো লুকবে)', '⌨️');
+            } else {
+                btn.className = 'min-h-[54px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-base active:scale-95 transition shrink-0';
+                input.blur();
+                focusScannerInput();
+                showToast('কিবোর্ড লুকানো হয়েছে', '🎯');
+            }
+        }
+
+        function focusScannerInput(selectAll = false) {
+            if (currentTab !== 'scan' || !autoFocusEnabled) return;
+            const input = document.getElementById('barcodeInput');
+            if (!input) return;
+            if (!manualKeypadActive) {
+                applyKeyboardMode(input);
+            }
+            input.focus({ preventScroll: true });
+            if (selectAll && input.value) {
+                input.select();
+            }
+        }
+
+        function handleScanSubmit(event) {
+            if (event) event.preventDefault();
+            clearTimeout(autoEnterTimer);
+            const input = document.getElementById('barcodeInput');
+            const code = normalizeCode(input.value);
+
+            if (!code) {
+                focusScannerInput();
+                return;
+            }
+
+            manualKeypadActive = false;
+            applyKeyboardMode(input);
+            lookupAndDisplayBarcode(code);
+
+            const autoClear = document.getElementById('autoClearCheckbox').checked;
+            if (autoClear) {
+                input.value = '';
+                focusScannerInput(false);
+            } else {
+                focusScannerInput(true);
+            }
+        }
+
+        function simulateScan(code) {
+            const input = document.getElementById('barcodeInput');
+            input.value = code;
+            handleScanSubmit(null);
+        }
+
+        function lookupAndDisplayBarcode(code) {
+            const record = itemDatabase[code];
+            const container = document.getElementById('resultContainer');
+
+            if (record) {
+                const zone = record.zone;
+                playBeep('FOUND_' + zone);
+                addRecentScan(code, zone, record.name || '');
+
+                if (zone === 'CHILLER') {
+                    container.innerHTML = `
+                        <div class="animate-scan-pop rounded-3xl bg-gradient-to-br from-sky-500 via-cyan-600 to-blue-700 border-4 border-sky-200 p-5 sm:p-7 text-white shadow-2xl shadow-sky-950/80 flex flex-col items-center text-center">
+                            <div class="px-3.5 py-1 rounded-full bg-black/25 text-sky-100 font-mono font-bold text-sm sm:text-base tracking-wider mb-2">
+                                ${escapeHtml(code)}
+                            </div>
+                            <div class="text-5xl sm:text-6xl mb-1" aria-hidden="true">❄️</div>
+                            <div class="text-4xl sm:text-6xl font-black tracking-tight uppercase drop-shadow">
+                                CHILLER
+                            </div>
+                            <div class="mt-2 px-4 py-1.5 rounded-xl bg-white/20 text-white font-bold text-base sm:text-lg">
+                                চিলার জোনে পাঠান (0°C – 5°C)
+                            </div>
+                            ${record.name ? `<p class="mt-2.5 text-sm sm:text-base font-semibold text-sky-100 bg-black/20 px-3 py-1 rounded-lg">${escapeHtml(record.name)}</p>` : ''}
+                        </div>
+                    `;
+                } else if (zone === 'FROZEN') {
+                    container.innerHTML = `
+                        <div class="animate-scan-pop rounded-3xl bg-gradient-to-br from-indigo-600 via-purple-700 to-slate-900 border-4 border-indigo-300 p-5 sm:p-7 text-white shadow-2xl shadow-indigo-950/80 flex flex-col items-center text-center">
+                            <div class="px-3.5 py-1 rounded-full bg-black/30 text-indigo-100 font-mono font-bold text-sm sm:text-base tracking-wider mb-2">
+                                ${escapeHtml(code)}
+                            </div>
+                            <div class="text-5xl sm:text-6xl mb-1" aria-hidden="true">🧊</div>
+                            <div class="text-4xl sm:text-6xl font-black tracking-tight uppercase drop-shadow">
+                                FROZEN
+                            </div>
+                            <div class="mt-2 px-4 py-1.5 rounded-xl bg-white/20 text-white font-bold text-base sm:text-lg">
+                                ফ্রোজেন জোনে পাঠান (-18°C)
+                            </div>
+                            ${record.name ? `<p class="mt-2.5 text-sm sm:text-base font-semibold text-indigo-100 bg-black/25 px-3 py-1 rounded-lg">${escapeHtml(record.name)}</p>` : ''}
+                        </div>
+                    `;
+                } else {
+                    container.innerHTML = `
+                        <div class="animate-scan-pop rounded-3xl bg-gradient-to-br from-emerald-500 via-teal-600 to-green-700 border-4 border-emerald-200 p-5 sm:p-7 text-white shadow-2xl shadow-emerald-950/80 flex flex-col items-center text-center">
+                            <div class="px-3.5 py-1 rounded-full bg-black/25 text-emerald-100 font-mono font-bold text-sm sm:text-base tracking-wider mb-2">
+                                ${escapeHtml(code)}
+                            </div>
+                            <div class="text-5xl sm:text-6xl mb-1" aria-hidden="true">📦</div>
+                            <div class="text-4xl sm:text-6xl font-black tracking-tight uppercase drop-shadow">
+                                AMBIENT
+                            </div>
+                            <div class="mt-2 px-4 py-1.5 rounded-xl bg-white/20 text-white font-bold text-base sm:text-lg">
+                                অ্যাম্বিয়েন্ট / ড্রাই জোনে পাঠান
+                            </div>
+                            ${record.name ? `<p class="mt-2.5 text-sm sm:text-base font-semibold text-emerald-100 bg-black/20 px-3 py-1 rounded-lg">${escapeHtml(record.name)}</p>` : ''}
+                        </div>
+                    `;
+                }
+            } else {
+                playBeep('UNKNOWN');
+                addRecentScan(code, 'UNKNOWN', 'নতুন আইটেম');
+
+                container.innerHTML = `
+                    <div class="animate-scan-pop rounded-3xl bg-gradient-to-br from-rose-600 via-red-600 to-orange-700 border-4 border-amber-300 p-4 sm:p-6 text-white shadow-2xl flex flex-col items-center text-center">
+                        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wider mb-2">
+                            ⚠️ নতুন আইটেম (Not Found)
+                        </div>
+                        <div class="font-mono font-black text-xl sm:text-2xl bg-black/30 px-4 py-1.5 rounded-xl tracking-wider mb-2 break-all">
+                            ${escapeHtml(code)}
+                        </div>
+                        <p class="text-sm sm:text-base font-bold text-rose-100 mb-3">
+                            এই আইটেমটি কোন জোনের? নিচে ট্যাপ করে সেভ করুন:
+                        </p>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full">
+                            <button type="button" onclick="quickAssignUnknown('${escapeJs(code)}', 'CHILLER')" class="min-h-[56px] px-3 py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-400 active:scale-95 border-2 border-white text-white font-black text-base shadow-lg flex items-center justify-center gap-2 transition">
+                                <span>❄️</span>
+                                <span>Assign CHILLER</span>
+                            </button>
+                            <button type="button" onclick="quickAssignUnknown('${escapeJs(code)}', 'FROZEN')" class="min-h-[56px] px-3 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 border-2 border-white text-white font-black text-base shadow-lg flex items-center justify-center gap-2 transition">
+                                <span>🧊</span>
+                                <span>Assign FROZEN</span>
+                            </button>
+                            <button type="button" onclick="quickAssignUnknown('${escapeJs(code)}', 'AMBIENT')" class="min-h-[56px] px-3 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 border-2 border-white text-white font-black text-base shadow-lg flex items-center justify-center gap-2 transition">
+                                <span>📦</span>
+                                <span>Assign AMBIENT</span>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        async function quickAssignUnknown(code, zone) {
+            const cleanCode = normalizeCode(code);
+            if (!cleanCode) return;
+
+            const record = {
+                code: cleanCode,
+                zone: zone,
+                name: '',
+                updatedAt: Date.now()
+            };
+            itemDatabase[cleanCode] = record;
+            saveDatabase();
+            playBeep('SAVED');
+            showToast(`${cleanCode} → ${zone} সেভ হচ্ছে...`, '✅');
+            await pushItemToSheet(record);
+
+            lookupAndDisplayBarcode(cleanCode);
+            focusScannerInput();
+        }
+
+        function addRecentScan(code, zone, name) {
+            const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            recentScans.unshift({ code, zone, name, time: timeStr });
+            if (recentScans.length > 12) recentScans.pop();
+            renderRecentScans();
+        }
+
+        function renderRecentScans() {
+            const list = document.getElementById('recentScansList');
+            if (recentScans.length === 0) {
+                list.innerHTML = `<p class="text-xs text-slate-500 text-center py-2">এখনো কোনো স্ক্যান করা হয়নি</p>`;
+                return;
+            }
+
+            list.innerHTML = recentScans.map(item => {
+                let badgeClass = 'bg-slate-700 text-slate-200';
+                if (item.zone === 'CHILLER') badgeClass = 'bg-sky-500/20 text-sky-300 border border-sky-500/40';
+                else if (item.zone === 'FROZEN') badgeClass = 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40';
+                else if (item.zone === 'AMBIENT') badgeClass = 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+                else if (item.zone === 'UNKNOWN') badgeClass = 'bg-rose-500/20 text-rose-300 border border-rose-500/40';
+
+                return `
+                    <div onclick="simulateScan('${escapeJs(item.code)}')" class="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-900 border border-slate-800 cursor-pointer active:scale-[0.99]">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="font-mono font-bold text-xs text-white truncate">${escapeHtml(item.code)}</span>
+                            ${item.name ? `<span class="text-[11px] text-slate-400 truncate hidden sm:inline">(${escapeHtml(item.name)})</span>` : ''}
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold ${badgeClass}">${item.zone}</span>
+                            <span class="text-[10px] text-slate-500">${item.time}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function clearRecentScans() {
+            recentScans = [];
+            renderRecentScans();
+            focusScannerInput();
+        }
+
+        function switchTab(tab) {
+            currentTab = tab;
+            const scanView = document.getElementById('scanView');
+            const dbView = document.getElementById('dbView');
+            const tabScanBtn = document.getElementById('tabScanBtn');
+            const tabDbBtn = document.getElementById('tabDbBtn');
+
+            if (tab === 'scan') {
+                scanView.classList.remove('hidden');
+                scanView.classList.add('flex');
+                dbView.classList.add('hidden');
+                dbView.classList.remove('flex');
+
+                tabScanBtn.className = 'min-h-[46px] rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-cyan-600 text-white shadow-lg shadow-cyan-950/50 transition';
+                tabDbBtn.className = 'min-h-[46px] rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-slate-800 text-slate-300 border border-slate-700 transition';
+                setTimeout(() => focusScannerInput(), 50);
+            } else {
+                dbView.classList.remove('hidden');
+                dbView.classList.add('flex');
+                scanView.classList.add('hidden');
+                scanView.classList.remove('flex');
+
+                tabDbBtn.className = 'min-h-[46px] rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-cyan-600 text-white shadow-lg shadow-cyan-950/50 transition';
+                tabScanBtn.className = 'min-h-[46px] rounded-xl font-bold text-sm flex items-center justify-center gap-2 bg-slate-800 text-slate-300 border border-slate-700 transition';
+                renderDatabaseTable();
+            }
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            saveSettings();
+            updateControlButtonsUI();
+            if (soundEnabled) playBeep('SAVED');
+            focusScannerInput();
+        }
+
+        function toggleFocusLock() {
+            autoFocusEnabled = !autoFocusEnabled;
+            saveSettings();
+            updateControlButtonsUI();
+            if (autoFocusEnabled) focusScannerInput();
+            showToast(autoFocusEnabled ? 'Auto-Focus চালু হয়েছে' : 'Auto-Focus বন্ধ করা হয়েছে', '🎯');
+        }
+
+        function updateControlButtonsUI() {
+            const soundBtn = document.getElementById('soundToggleBtn');
+            const soundIcon = document.getElementById('soundIcon');
+            const soundLabel = document.getElementById('soundLabel');
+
+            if (soundEnabled) {
+                soundBtn.className = 'min-h-[40px] px-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition';
+                soundIcon.textContent = '🔊';
+                soundLabel.textContent = 'Sound ON';
+            } else {
+                soundBtn.className = 'min-h-[40px] px-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition';
+                soundIcon.textContent = '🔇';
+                soundLabel.textContent = 'Muted';
+            }
+
+            const focusBtn = document.getElementById('focusLockBtn');
+            if (autoFocusEnabled) {
+                focusBtn.className = 'min-h-[40px] px-2.5 rounded-xl bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition';
+            } else {
+                focusBtn.className = 'min-h-[40px] px-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition';
+            }
+        }
+
+        function handleManualAdd(event) {
+            event.preventDefault();
+        }
+
+        async function submitManualZone(zone) {
+            const codeInput = document.getElementById('addCodeInput');
+            const nameInput = document.getElementById('addNameInput');
+            const code = normalizeCode(codeInput.value);
+            const name = nameInput.value.trim();
+
+            if (!code) {
+                showToast('আগে Barcode বা ASIN লিখুন!', '⚠️');
+                codeInput.focus();
+                return;
+            }
+
+            const record = {
+                code,
+                zone,
+                name,
+                updatedAt: Date.now()
+            };
+            itemDatabase[code] = record;
+            saveDatabase();
+            playBeep('SAVED');
+            showToast(`${code} → ${zone} সেভ হয়েছে`, '✅');
+            await pushItemToSheet(record);
+
+            codeInput.value = '';
+            nameInput.value = '';
+        }
+
+        function parseZoneAlias(rawZone) {
+            const z = String(rawZone || '').trim().toUpperCase();
+            if (z.startsWith('CHIL') || z === 'C' || z === 'COLD') return 'CHILLER';
+            if (z.startsWith('FROZ') || z === 'F' || z === 'FREEZER') return 'FROZEN';
+            if (z.startsWith('AMB') || z === 'A' || z === 'DRY') return 'AMBIENT';
+            return null;
+        }
+
+        async function processBulkText(rawText) {
+            const lines = rawText.split(/\r?\n/);
+            let importedCount = 0;
+            const importedEntries = [];
+
+            lines.forEach(line => {
+                const trimmed = line.trim();
+                if (!trimmed) return;
+
+                const parts = trimmed.includes('\t')
+                    ? trimmed.split('\t')
+                    : trimmed.split(/[,;]/);
+
+                if (parts.length < 2) return;
+
+                const code = normalizeCode(parts[0]);
+                if (code === 'BARCODE' || code === 'ASIN' || code === 'SKU' || code === 'ITEM') {
+                    return;
+                }
+
+                const validZone = parseZoneAlias(parts[1]);
+                const name = parts[2] ? parts.slice(2).join(' ').trim() : '';
+
+                if (code && validZone) {
+                    const finalName = name || (itemDatabase[code] ? itemDatabase[code].name : '');
+                    itemDatabase[code] = {
+                        code,
+                        zone: validZone,
+                        name: finalName,
+                        updatedAt: Date.now()
+                    };
+                    importedEntries.push([code, validZone, finalName]);
+                    importedCount++;
+                }
+            });
+
+            if (importedCount > 0) {
+                saveDatabase();
+                playBeep('SAVED');
+                showToast(`${importedCount} টি আইটেম সফলভাবে সেভ হয়েছে!`, '✅');
+                await pushBulkToSheet(importedEntries);
+            } else {
+                showToast('সঠিক ফরম্যাটে ডাটা পাওয়া যায়নি (Barcode, Zone)', '⚠️');
+            }
+            return importedCount;
+        }
+
+        async function handleBulkImport() {
+            const textarea = document.getElementById('bulkPasteInput');
+            const text = textarea.value;
+            if (!text.trim()) {
+                showToast('আগে Excel বা CSV ডাটা পেস্ট করুন!', '⚠️');
+                return;
+            }
+            const count = await processBulkText(text);
+            if (count > 0) {
+                textarea.value = '';
+            }
+        }
+
+        function handleCsvFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async function(e) {
+                await processBulkText(e.target.result);
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function exportCsvBackup() {
+            const items = Object.values(itemDatabase);
+            if (items.length === 0) {
+                showToast('ডাউনলোড করার মতো কোনো ডাটা নেই', '⚠️');
+                return;
+            }
+            const rows = [['Barcode', 'Zone', 'Item_Name']];
+            items.forEach(item => {
+                const safeName = `"${String(item.name || '').replace(/"/g, '""')}"`;
+                rows.push([item.code, item.zone, safeName]);
+            });
+
+            const csvContent = 'data:text/csv;charset=utf-8,' + rows.map(r => r.join(',')).join('\n');
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement('a');
+            const dateStamp = new Date().toISOString().slice(0, 10);
+            link.setAttribute('href', encodedUri);
+            link.setAttribute('download', `zone_master_backup_${dateStamp}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast('CSV ব্যাকআপ ডাউনলোড হয়েছে!', '⬇️');
+        }
+
+        function resetDemoData() {
+            itemDatabase = { ...DEFAULT_DEMO_ITEMS };
+            saveDatabase();
+            playBeep('SAVED');
+            showToast('ডেমো ডাটা রিসেট করা হয়েছে', '🔄');
+        }
+
+        function updateStatsUI() {
+            const items = Object.values(itemDatabase);
+            let chiller = 0, frozen = 0, ambient = 0;
+
+            items.forEach(item => {
+                if (item.zone === 'CHILLER') chiller++;
+                else if (item.zone === 'FROZEN') frozen++;
+                else if (item.zone === 'AMBIENT') ambient++;
+            });
+
+            document.getElementById('navTotalCount').textContent = items.length;
+            document.getElementById('statTotal').textContent = items.length;
+            document.getElementById('statChiller').textContent = chiller;
+            document.getElementById('statFrozen').textContent = frozen;
+            document.getElementById('statAmbient').textContent = ambient;
+        }
+
+        function renderDatabaseTable() {
+            const tbody = document.getElementById('dbTableBody');
+            const query = normalizeCode(document.getElementById('dbSearchInput').value);
+            const zoneFilter = document.getElementById('dbZoneFilter').value;
+
+            const filtered = Object.values(itemDatabase)
+                .filter(item => {
+                    if (zoneFilter !== 'ALL' && item.zone !== zoneFilter) return false;
+                    if (query) {
+                        const matchCode = item.code.includes(query);
+                        const matchName = (item.name || '').toUpperCase().includes(query);
+                        return matchCode || matchName;
+                    }
+                    return true;
+                })
+                .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="3" class="py-6 text-center text-slate-500 text-xs">কোনো আইটেম পাওয়া যায়নি</td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = filtered.slice(0, 150).map(item => {
+                let selectBg = 'bg-slate-800 text-white border-slate-600';
+                if (item.zone === 'CHILLER') selectBg = 'bg-sky-950 text-sky-300 border-sky-500/50';
+                else if (item.zone === 'FROZEN') selectBg = 'bg-indigo-950 text-indigo-300 border-indigo-500/50';
+                else if (item.zone === 'AMBIENT') selectBg = 'bg-emerald-950 text-emerald-300 border-emerald-500/50';
+
+                return `
+                    <tr class="hover:bg-slate-800/60">
+                        <td class="py-2.5 px-3">
+                            <div class="font-mono font-bold text-white text-xs sm:text-sm">${escapeHtml(item.code)}</div>
+                            ${item.name ? `<div class="text-[11px] text-slate-400 truncate max-w-[160px] sm:max-w-[240px]">${escapeHtml(item.name)}</div>` : ''}
+                        </td>
+                        <td class="py-2.5 px-2">
+                            <select onchange="changeItemZone('${escapeJs(item.code)}', this.value)" class="min-h-[38px] px-2 rounded-lg border text-xs font-extrabold ${selectBg}">
+                                <option value="CHILLER" ${item.zone === 'CHILLER' ? 'selected' : ''}>❄️ CHILLER</option>
+                                <option value="FROZEN" ${item.zone === 'FROZEN' ? 'selected' : ''}>🧊 FROZEN</option>
+                                <option value="AMBIENT" ${item.zone === 'AMBIENT' ? 'selected' : ''}>📦 AMBIENT</option>
+                            </select>
+                        </td>
+                        <td class="py-2.5 px-2 text-right">
+                            <button type="button" onclick="deleteItem('${escapeJs(item.code)}')" class="min-h-[38px] min-w-[38px] rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-400 font-bold text-xs inline-flex items-center justify-center" title="Delete">
+                                🗑️
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        async function changeItemZone(code, newZone) {
+            if (!itemDatabase[code]) return;
+            itemDatabase[code].zone = newZone;
+            itemDatabase[code].updatedAt = Date.now();
+            saveDatabase();
+            showToast(`${code} → ${newZone} আপডেট হয়েছে`, '✅');
+            await pushItemToSheet(itemDatabase[code]);
+        }
+
+        function deleteItem(code) {
+            if (!itemDatabase[code]) return;
+            delete itemDatabase[code];
+            saveDatabase();
+            showToast(`${code} মুছে ফেলা হয়েছে`, '🗑️');
+        }
+
+        let toastTimer = null;
+        function showToast(message, icon = '✅') {
+            const box = document.getElementById('toastBox');
+            document.getElementById('toastText').textContent = message;
+            document.getElementById('toastIcon').textContent = icon;
+
+            box.classList.remove('opacity-0', 'translate-y-2');
+            box.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.classList.remove('opacity-100', 'translate-y-0');
+                box.classList.add('opacity-0', 'translate-y-2');
+            }, 2200);
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function escapeJs(str) {
+            return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        }
+
+        document.addEventListener('click', function(e) {
+            if (currentTab !== 'scan' || !autoFocusEnabled) return;
+            const tag = e.target.tagName;
+            if (tag !== 'BUTTON' && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
+                focusScannerInput();
+            }
+        });
+
+        window.addEventListener('load', function() {
+            loadAppState();
+            const input = document.getElementById('barcodeInput');
+            if (input) {
+                applyKeyboardMode(input);
+                input.addEventListener('input', function() {
+                    clearTimeout(autoEnterTimer);
+                    const autoEnter = document.getElementById('autoEnterCheckbox');
+                    if (!autoEnter || !autoEnter.checked) return;
+                    if (normalizeCode(input.value).length >= 3) {
+                        autoEnterTimer = setTimeout(() => {
+                            handleScanSubmit(null);
+                        }, 90);
+                    }
+                });
+            }
+            focusScannerInput();
+            syncFromSheet(false);
+        });
+    </script>
+</body>
+</html>
