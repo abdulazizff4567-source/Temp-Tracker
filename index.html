@@ -111,7 +111,6 @@
                     <input
                         id="barcodeInput"
                         type="text"
-                        inputmode="none"
                         autocomplete="off"
                         autocorrect="off"
                         autocapitalize="characters"
@@ -119,9 +118,6 @@
                         placeholder="Scan barcode here..."
                         class="w-full min-h-[54px] px-3.5 rounded-xl bg-slate-950 border-2 border-slate-700 focus:border-cyan-400 focus:outline-none text-white text-lg sm:text-xl font-mono font-bold tracking-wider placeholder:text-slate-500 placeholder:font-sans placeholder:text-base"
                     >
-                    <button id="softKeypadBtn" type="button" onclick="toggleManualKeypad()" class="min-h-[54px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-base active:scale-95 transition shrink-0" title="Show/Hide Keypad">
-                        ⌨️
-                    </button>
                     <button type="submit" class="min-h-[54px] px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 active:scale-95 text-slate-950 font-black text-sm uppercase tracking-wide shadow-lg transition shrink-0">
                         CHECK
                     </button>
@@ -286,147 +282,3 @@
             'B07AMB009': { code: 'B07AMB009', zone: 'AMBIENT', name: 'Sunflower Cooking Oil 1.5L', updatedAt: Date.now() }
         };
 
-        let itemDatabase = {};
-        let recentScans = [];
-        let soundEnabled = true;
-        let autoFocusEnabled = true;
-        let manualKeypadActive = false;
-        let autoEnterTimer = null;
-        let currentTab = 'scan';
-        let audioCtx = null;
-
-        function setSyncStatus(text, isError = false) {
-            const el = document.getElementById('syncStatusText');
-            if (!el) return;
-            el.textContent = text;
-            el.className = isError
-                ? 'text-[11px] text-amber-400 font-medium mt-0.5'
-                : 'text-[11px] text-emerald-400 font-medium mt-0.5';
-        }
-
-        async function pushItemToSheet(item) {
-            if (!GAS_WEB_APP_URL) return false;
-            try {
-                setSyncStatus('Saving to Sheet...');
-                await fetch(GAS_WEB_APP_URL, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({
-                        code: item.code,
-                        zone: item.zone,
-                        name: item.name || ''
-                    })
-                });
-                setSyncStatus('Synced with Sheet');
-                return true;
-            } catch (err) {
-                setSyncStatus('Offline cache saved', true);
-                return false;
-            }
-        }
-
-        async function pushBulkToSheet(entries) {
-            if (!GAS_WEB_APP_URL || !entries.length) return;
-            try {
-                setSyncStatus('Uploading to Sheet...');
-                for (const [code, zone, name] of entries) {
-                    await fetch(GAS_WEB_APP_URL, {
-                        method: 'POST',
-                        mode: 'no-cors',
-                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                        body: JSON.stringify({ code, zone, name: name || '' })
-                    });
-                }
-                setSyncStatus('Synced with Sheet');
-            } catch (err) {
-                setSyncStatus('Local saved (Sync later)', true);
-            }
-        }
-
-        async function syncFromSheet(showFeedback = false) {
-            if (!GAS_WEB_APP_URL) return;
-            const icon = document.getElementById('syncIcon');
-            if (icon) icon.textContent = '⏳';
-            setSyncStatus('Syncing Sheet...');
-            try {
-                const res = await fetch(GAS_WEB_APP_URL + '?t=' + Date.now());
-                const data = await res.json();
-                if (data && data.ok && data.items && typeof data.items === 'object') {
-                    const merged = {};
-                    Object.keys(data.items).forEach((k, idx) => {
-                        const row = data.items[k];
-                        const code = normalizeCode(row.code || k);
-                        const zone = String(row.zone || '').trim().toUpperCase();
-                        if (code && ['CHILLER', 'FROZEN', 'AMBIENT'].includes(zone)) {
-                            merged[code] = {
-                                code,
-                                zone,
-                                name: String(row.name || '').trim(),
-                                updatedAt: Date.now() + idx
-                            };
-                        }
-                    });
-                    if (Object.keys(merged).length > 0) {
-                        itemDatabase = merged;
-                        saveDatabase();
-                    }
-                    setSyncStatus('Synced with Sheet');
-                    if (showFeedback) showToast('Google Sheet থেকে ডাটা সিঙ্ক হয়েছে!', '🔄');
-                } else {
-                    setSyncStatus('Sheet connected');
-                    if (showFeedback) showToast('Sheet-এ নতুন রো পাওয়া যায়নি', 'ℹ️');
-                }
-            } catch (err) {
-                setSyncStatus('Using local cache', true);
-                if (showFeedback) showToast('Sheet সিঙ্ক করা যায়নি, লোকাল ডাটা সচল আছে', '⚠️');
-            } finally {
-                if (icon) icon.textContent = '🔄';
-            }
-        }
-
-        function playBeep(type) {
-            if (!soundEnabled) return;
-            try {
-                if (!audioCtx) {
-                    const AudioContext = window.AudioContext || window.webkitAudioContext;
-                    audioCtx = new AudioContext();
-                }
-                if (audioCtx.state === 'suspended') {
-                    audioCtx.resume();
-                }
-
-                const now = audioCtx.currentTime;
-
-                if (type === 'FOUND_CHILLER' || type === 'FOUND_FROZEN' || type === 'FOUND_AMBIENT') {
-                    const osc1 = audioCtx.createOscillator();
-                    const gain1 = audioCtx.createGain();
-                    osc1.type = 'sine';
-                    osc1.frequency.setValueAtTime(880, now);
-                    osc1.frequency.setValueAtTime(1318.5, now + 0.08);
-                    gain1.gain.setValueAtTime(0.28, now);
-                    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-                    osc1.connect(gain1);
-                    gain1.connect(audioCtx.destination);
-                    osc1.start(now);
-                    osc1.stop(now + 0.25);
-                } else if (type === 'UNKNOWN') {
-                    [0, 0.16].forEach((offset) => {
-                        const osc = audioCtx.createOscillator();
-                        const gain = audioCtx.createGain();
-                        osc.type = 'sawtooth';
-                        osc.frequency.setValueAtTime(210, now + offset);
-                        gain.gain.setValueAtTime(0.25, now + offset);
-                        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.13);
-                        osc.connect(gain);
-                        gain.connect(audioCtx.destination);
-                        osc.start(now + offset);
-                        osc.stop(now + offset + 0.14);
-                    });
-                } else if (type === 'SAVED') {
-                    const osc = audioCtx.createOscillator();
-                    const gain = audioCtx.createGain();
-                    osc.type = 'triangle';
-                    osc.frequency.setValueAtTime(587.33, now);
-                    osc.frequency.setValueAtTime(880, now + 0.07);
-                    osc.frequency.setValueAtTime(1174.66, now + 0.14);
