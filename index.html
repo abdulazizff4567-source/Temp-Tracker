@@ -115,10 +115,10 @@
 
                 <div class="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-1">
                     <span class="text-[11px] text-slate-400 font-semibold shrink-0">টেস্ট করুন:</span>
-                    <button type="button" onclick="simulateScan('B08CHILL01')" class="px-2.5 py-1 rounded-lg bg-sky-500/20 border border-sky-400/30 text-sky-300 text-xs font-mono font-bold shrink-0 active:scale-95">B08CHILL01</button>
-                    <button type="button" onclick="simulateScan('B09FROZ002')" class="px-2.5 py-1 rounded-lg bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-mono font-bold shrink-0 active:scale-95">B09FROZ002</button>
+                    <button type="button" onclick="simulateScan('B08CHILL01')" class="px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-400/30 text-red-300 text-xs font-mono font-bold shrink-0 active:scale-95">B08CHILL01</button>
+                    <button type="button" onclick="simulateScan('B09FROZ002')" class="px-2.5 py-1 rounded-lg bg-orange-500/20 border border-orange-400/30 text-orange-300 text-xs font-mono font-bold shrink-0 active:scale-95">B09FROZ002</button>
                     <button type="button" onclick="simulateScan('6281001234567')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-mono font-bold shrink-0 active:scale-95">6281001234567</button>
-                    <button type="button" onclick="simulateScan('NEW998877')" class="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-400/30 text-rose-300 text-xs font-mono font-bold shrink-0 active:scale-95">NEW998877</button>
+                    <button type="button" onclick="simulateScan('NEW998877')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/30 text-amber-300 text-xs font-mono font-bold shrink-0 active:scale-95">NEW998877</button>
                 </div>
             </div>
 
@@ -130,7 +130,7 @@
                         </svg>
                     </div>
                     <h2 class="text-xl font-extrabold text-slate-200">স্ক্যান করার জন্য প্রস্তুত</h2>
-                    <p class="text-sm text-slate-400 mt-1 max-w-xs">PDA স্ক্যানার দিয়ে বারকোড স্ক্যান করুন। সাথে সাথে <span class="text-sky-400 font-bold">Chiller</span>, <span class="text-indigo-400 font-bold">Frozen</span> বা <span class="text-emerald-400 font-bold">Ambient</span> দেখাবে।</p>
+                    <p class="text-sm text-slate-400 mt-1 max-w-xs">PDA স্ক্যানার দিয়ে বারকোড স্ক্যান করুন। সাথে সাথে <span class="text-red-400 font-bold">Chiller</span>, <span class="text-orange-400 font-bold">Frozen</span> বা <span class="text-emerald-400 font-bold">Ambient</span> দেখাবে।</p>
                 </div>
             </div>
 
@@ -153,13 +153,13 @@
                     <div class="text-[11px] font-bold text-slate-400">মোট (Total)</div>
                     <div id="statTotal" class="text-xl font-black text-white mt-0.5">0</div>
                 </div>
-                <div class="bg-sky-950/70 border border-sky-500/40 rounded-2xl p-2.5 text-center">
-                    <div class="text-[11px] font-bold text-sky-300">CHILLER</div>
-                    <div id="statChiller" class="text-xl font-black text-sky-400 mt-0.5">0</div>
+                <div class="bg-red-950/70 border border-red-500/40 rounded-2xl p-2.5 text-center">
+                    <div class="text-[11px] font-bold text-red-300">CHILLER</div>
+                    <div id="statChiller" class="text-xl font-black text-red-400 mt-0.5">0</div>
                 </div>
-                <div class="bg-indigo-950/70 border border-indigo-500/40 rounded-2xl p-2.5 text-center">
-                    <div class="text-[11px] font-bold text-indigo-300">FROZEN</div>
-                    <div id="statFrozen" class="text-xl font-black text-indigo-400 mt-0.5">0</div>
+                <div class="bg-orange-950/70 border border-orange-500/40 rounded-2xl p-2.5 text-center">
+                    <div class="text-[11px] font-bold text-orange-300">FROZEN</div>
+                    <div id="statFrozen" class="text-xl font-black text-orange-400 mt-0.5">0</div>
                 </div>
                 <div class="bg-emerald-950/70 border border-emerald-500/40 rounded-2xl p-2.5 text-center">
                     <div class="text-[11px] font-bold text-emerald-300">AMBIENT</div>
@@ -177,10 +177,10 @@
                         <input id="addNameInput" type="text" placeholder="আইটেমের নাম (ঐচ্ছিক, যেমন: Fresh Milk)" class="min-h-[46px] px-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-400 focus:outline-none text-white text-sm">
                     </div>
                     <div class="grid grid-cols-3 gap-2 mt-1">
-                        <button type="button" onclick="submitManualZone('CHILLER')" class="min-h-[48px] rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm shadow">
+                        <button type="button" onclick="submitManualZone('CHILLER')" class="min-h-[48px] rounded-xl bg-red-600 hover:bg-red-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm shadow">
                             ❄️ CHILLER
                         </button>
-                        <button type="button" onclick="submitManualZone('FROZEN')" class="min-h-[48px] rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm shadow">
+                        <button type="button" onclick="submitManualZone('FROZEN')" class="min-h-[48px] rounded-xl bg-orange-600 hover:bg-orange-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm shadow">
                             🧊 FROZEN
                         </button>
                         <button type="button" onclick="submitManualZone('AMBIENT')" class="min-h-[48px] rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-extrabold text-xs sm:text-sm shadow">
@@ -430,9 +430,10 @@
                 addRecentScan(code, zone, record.name || '');
 
                 if (zone === 'CHILLER') {
+                    // CHILLER -> RED (লাল)
                     container.innerHTML = `
-                        <div class="animate-scan-pop rounded-3xl bg-gradient-to-br from-sky-500 via-cyan-600 to-blue-700 border-4 border-sky-200 p-5 sm:p-7 text-white shadow-2xl shadow-sky-950/80 flex flex-col items-center text-center">
-                            <div class="px-3.5 py-1 rounded-full bg-black/25 text-sky-100 font-mono font-bold text-sm sm:text-base tracking-wider mb-2">
+                        <div class="animate-scan-pop rounded-3xl bg-gradient-to-br from-red-500 via-red-600 to-rose-800 border-4 border-red-200 p-5 sm:p-7 text-white shadow-2xl shadow-red-950/80 flex flex-col items-center text-center">
+                            <div class="px-3.5 py-1 rounded-full bg-black/25 text-red-100 font-mono font-bold text-sm sm:text-base tracking-wider mb-2">
                                 ${escapeHtml(code)}
                             </div>
                             <div class="text-5xl sm:text-6xl mb-1" aria-hidden="true">❄️</div>
@@ -442,13 +443,14 @@
                             <div class="mt-2 px-4 py-1.5 rounded-xl bg-white/20 text-white font-bold text-base sm:text-lg">
                                 চিলার জোনে পাঠান (0°C – 5°C)
                             </div>
-                            ${record.name ? `<p class="mt-2.5 text-sm sm:text-base font-semibold text-sky-100 bg-black/20 px-3 py-1 rounded-lg">${escapeHtml(record.name)}</p>` : ''}
+                            ${record.name ? `<p class="mt-2.5 text-sm sm:text-base font-semibold text-red-100 bg-black/20 px-3 py-1 rounded-lg">${escapeHtml(record.name)}</p>` : ''}
                         </div>
                     `;
                 } else if (zone === 'FROZEN') {
+                    // FROZEN -> ORANGE (কমলা)
                     container.innerHTML = `
-                        <div class="animate-scan-pop rounded-3xl bg-gradient-to-br from-indigo-600 via-purple-700 to-slate-900 border-4 border-indigo-300 p-5 sm:p-7 text-white shadow-2xl shadow-indigo-950/80 flex flex-col items-center text-center">
-                            <div class="px-3.5 py-1 rounded-full bg-black/30 text-indigo-100 font-mono font-bold text-sm sm:text-base tracking-wider mb-2">
+                        <div class="animate-scan-pop rounded-3xl bg-gradient-to-br from-orange-500 via-orange-600 to-amber-700 border-4 border-orange-200 p-5 sm:p-7 text-white shadow-2xl shadow-orange-950/80 flex flex-col items-center text-center">
+                            <div class="px-3.5 py-1 rounded-full bg-black/25 text-orange-100 font-mono font-bold text-sm sm:text-base tracking-wider mb-2">
                                 ${escapeHtml(code)}
                             </div>
                             <div class="text-5xl sm:text-6xl mb-1" aria-hidden="true">🧊</div>
@@ -458,12 +460,13 @@
                             <div class="mt-2 px-4 py-1.5 rounded-xl bg-white/20 text-white font-bold text-base sm:text-lg">
                                 ফ্রোজেন জোনে পাঠান (-18°C)
                             </div>
-                            ${record.name ? `<p class="mt-2.5 text-sm sm:text-base font-semibold text-indigo-100 bg-black/25 px-3 py-1 rounded-lg">${escapeHtml(record.name)}</p>` : ''}
+                            ${record.name ? `<p class="mt-2.5 text-sm sm:text-base font-semibold text-orange-100 bg-black/20 px-3 py-1 rounded-lg">${escapeHtml(record.name)}</p>` : ''}
                         </div>
                     `;
                 } else {
+                    // AMBIENT -> GREEN (সবুজ)
                     container.innerHTML = `
-                        <div class="animate-scan-pop rounded-3xl bg-gradient-to-br from-emerald-500 via-teal-600 to-green-700 border-4 border-emerald-200 p-5 sm:p-7 text-white shadow-2xl shadow-emerald-950/80 flex flex-col items-center text-center">
+                        <div class="animate-scan-pop rounded-3xl bg-gradient-to-br from-emerald-500 via-green-600 to-teal-700 border-4 border-emerald-200 p-5 sm:p-7 text-white shadow-2xl shadow-emerald-950/80 flex flex-col items-center text-center">
                             <div class="px-3.5 py-1 rounded-full bg-black/25 text-emerald-100 font-mono font-bold text-sm sm:text-base tracking-wider mb-2">
                                 ${escapeHtml(code)}
                             </div>
@@ -479,31 +482,32 @@
                     `;
                 }
             } else {
+                // NOT FOUND -> Dark Slate with Yellow/Amber Alert (Distinct from Red Chiller)
                 playBeep('UNKNOWN');
                 addRecentScan(code, 'UNKNOWN', 'নতুন আইটেম');
 
                 container.innerHTML = `
-                    <div class="animate-scan-pop rounded-3xl bg-gradient-to-br from-rose-600 via-red-600 to-orange-700 border-4 border-amber-300 p-4 sm:p-6 text-white shadow-2xl flex flex-col items-center text-center">
-                        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-300 text-slate-950 font-black text-xs uppercase tracking-wider mb-2">
+                    <div class="animate-scan-pop rounded-3xl bg-gradient-to-br from-slate-800 via-slate-900 to-zinc-950 border-4 border-amber-400 p-4 sm:p-6 text-white shadow-2xl flex flex-col items-center text-center">
+                        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 font-black text-xs uppercase tracking-wider mb-2">
                             ⚠️ নতুন আইটেম (Not Found)
                         </div>
-                        <div class="font-mono font-black text-xl sm:text-2xl bg-black/30 px-4 py-1.5 rounded-xl tracking-wider mb-2 break-all">
+                        <div class="font-mono font-black text-xl sm:text-2xl bg-black/40 border border-slate-700 px-4 py-1.5 rounded-xl tracking-wider mb-2 break-all text-amber-300">
                             ${escapeHtml(code)}
                         </div>
-                        <p class="text-sm sm:text-base font-bold text-rose-100 mb-3">
+                        <p class="text-sm sm:text-base font-bold text-slate-200 mb-3">
                             এই আইটেমটি কোন জোনের? নিচে ট্যাপ করে সেভ করুন:
                         </p>
 
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full">
-                            <button type="button" onclick="quickAssignUnknown('${escapeJs(code)}', 'CHILLER')" class="min-h-[56px] px-3 py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-400 active:scale-95 border-2 border-white text-white font-black text-base shadow-lg flex items-center justify-center gap-2 transition">
+                            <button type="button" onclick="quickAssignUnknown('${escapeJs(code)}', 'CHILLER')" class="min-h-[56px] px-3 py-2.5 rounded-2xl bg-red-600 hover:bg-red-500 active:scale-95 border-2 border-red-200 text-white font-black text-base shadow-lg flex items-center justify-center gap-2 transition">
                                 <span>❄️</span>
                                 <span>Assign CHILLER</span>
                             </button>
-                            <button type="button" onclick="quickAssignUnknown('${escapeJs(code)}', 'FROZEN')" class="min-h-[56px] px-3 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 border-2 border-white text-white font-black text-base shadow-lg flex items-center justify-center gap-2 transition">
+                            <button type="button" onclick="quickAssignUnknown('${escapeJs(code)}', 'FROZEN')" class="min-h-[56px] px-3 py-2.5 rounded-2xl bg-orange-600 hover:bg-orange-500 active:scale-95 border-2 border-orange-200 text-white font-black text-base shadow-lg flex items-center justify-center gap-2 transition">
                                 <span>🧊</span>
                                 <span>Assign FROZEN</span>
                             </button>
-                            <button type="button" onclick="quickAssignUnknown('${escapeJs(code)}', 'AMBIENT')" class="min-h-[56px] px-3 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 border-2 border-white text-white font-black text-base shadow-lg flex items-center justify-center gap-2 transition">
+                            <button type="button" onclick="quickAssignUnknown('${escapeJs(code)}', 'AMBIENT')" class="min-h-[56px] px-3 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 border-2 border-emerald-200 text-white font-black text-base shadow-lg flex items-center justify-center gap-2 transition">
                                 <span>📦</span>
                                 <span>Assign AMBIENT</span>
                             </button>
@@ -547,10 +551,10 @@
 
             list.innerHTML = recentScans.map(item => {
                 let badgeClass = 'bg-slate-700 text-slate-200';
-                if (item.zone === 'CHILLER') badgeClass = 'bg-sky-500/20 text-sky-300 border border-sky-500/40';
-                else if (item.zone === 'FROZEN') badgeClass = 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40';
+                if (item.zone === 'CHILLER') badgeClass = 'bg-red-500/20 text-red-300 border border-red-500/40';
+                else if (item.zone === 'FROZEN') badgeClass = 'bg-orange-500/20 text-orange-300 border border-orange-500/40';
                 else if (item.zone === 'AMBIENT') badgeClass = 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
-                else if (item.zone === 'UNKNOWN') badgeClass = 'bg-rose-500/20 text-rose-300 border border-rose-500/40';
+                else if (item.zone === 'UNKNOWN') badgeClass = 'bg-amber-500/20 text-amber-300 border border-amber-500/40';
 
                 return `
                     <div onclick="simulateScan('${escapeJs(item.code)}')" class="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-900 border border-slate-800 cursor-pointer active:scale-[0.99]">
@@ -821,8 +825,8 @@
 
             tbody.innerHTML = filtered.slice(0, 150).map(item => {
                 let selectBg = 'bg-slate-800 text-white border-slate-600';
-                if (item.zone === 'CHILLER') selectBg = 'bg-sky-950 text-sky-300 border-sky-500/50';
-                else if (item.zone === 'FROZEN') selectBg = 'bg-indigo-950 text-indigo-300 border-indigo-500/50';
+                if (item.zone === 'CHILLER') selectBg = 'bg-red-950 text-red-300 border-red-500/50';
+                else if (item.zone === 'FROZEN') selectBg = 'bg-orange-950 text-orange-300 border-orange-500/50';
                 else if (item.zone === 'AMBIENT') selectBg = 'bg-emerald-950 text-emerald-300 border-emerald-500/50';
 
                 return `
