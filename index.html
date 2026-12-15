@@ -90,21 +90,28 @@
         <section id="scanView" class="flex flex-col gap-3 flex-1">
 
             <div class="bg-slate-800/90 border-2 border-cyan-500/60 rounded-2xl p-3 shadow-xl">
-                <div class="flex items-center justify-between mb-1.5">
+                <div class="flex items-center justify-between mb-1.5 gap-2">
                     <label for="barcodeInput" class="text-xs font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
                         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
                         বারকোড / ASIN স্ক্যান করুন
                     </label>
-                    <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
-                        <input id="autoClearCheckbox" type="checkbox" checked class="w-4 h-4 rounded accent-cyan-500">
-                        <span>Auto-Clear</span>
-                    </label>
+                    <div class="flex items-center gap-3">
+                        <label class="flex items-center gap-1 text-xs text-slate-300 cursor-pointer">
+                            <input id="autoEnterCheckbox" type="checkbox" checked class="w-4 h-4 rounded accent-emerald-500">
+                            <span>Auto-Enter</span>
+                        </label>
+                        <label class="flex items-center gap-1 text-xs text-slate-300 cursor-pointer">
+                            <input id="autoClearCheckbox" type="checkbox" checked class="w-4 h-4 rounded accent-cyan-500">
+                            <span>Auto-Clear</span>
+                        </label>
+                    </div>
                 </div>
 
                 <form id="scanForm" onsubmit="handleScanSubmit(event)" class="flex gap-2">
                     <input
                         id="barcodeInput"
                         type="text"
+                        inputmode="none"
                         autocomplete="off"
                         autocorrect="off"
                         autocapitalize="characters"
@@ -112,6 +119,9 @@
                         placeholder="Scan barcode here..."
                         class="w-full min-h-[54px] px-3.5 rounded-xl bg-slate-950 border-2 border-slate-700 focus:border-cyan-400 focus:outline-none text-white text-lg sm:text-xl font-mono font-bold tracking-wider placeholder:text-slate-500 placeholder:font-sans placeholder:text-base"
                     >
+                    <button id="softKeypadBtn" type="button" onclick="toggleManualKeypad()" class="min-h-[54px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-base active:scale-95 transition shrink-0" title="Show/Hide Keypad">
+                        ⌨️
+                    </button>
                     <button type="submit" class="min-h-[54px] px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 active:scale-95 text-slate-950 font-black text-sm uppercase tracking-wide shadow-lg transition shrink-0">
                         CHECK
                     </button>
@@ -280,6 +290,8 @@
         let recentScans = [];
         let soundEnabled = true;
         let autoFocusEnabled = true;
+        let manualKeypadActive = false;
+        let autoEnterTimer = null;
         let currentTab = 'scan';
         let audioCtx = null;
 
@@ -478,11 +490,43 @@
             return String(raw || '').trim().toUpperCase();
         }
 
+        function applyKeyboardMode(input) {
+            if (!input) return;
+            if (manualKeypadActive) {
+                input.setAttribute('inputmode', 'text');
+                input.removeAttribute('readonly');
+            } else {
+                input.setAttribute('inputmode', 'none');
+                input.setAttribute('readonly', 'readonly');
+            }
+        }
+
+        function toggleManualKeypad() {
+            const input = document.getElementById('barcodeInput');
+            const btn = document.getElementById('softKeypadBtn');
+            manualKeypadActive = !manualKeypadActive;
+            applyKeyboardMode(input);
+
+            if (manualKeypadActive) {
+                btn.className = 'min-h-[54px] px-3 rounded-xl bg-amber-500/20 border border-amber-400 text-amber-300 font-bold text-base active:scale-95 transition shrink-0';
+                input.focus();
+                showToast('সফট কিবোর্ড সক্রিয় (স্ক্যানে অটো লুকবে)', '⌨️');
+            } else {
+                btn.className = 'min-h-[54px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-base active:scale-95 transition shrink-0';
+                input.blur();
+                focusScannerInput();
+                showToast('কিবোর্ড লুকানো হয়েছে', '🎯');
+            }
+        }
+
         function focusScannerInput(selectAll = false) {
             if (currentTab !== 'scan' || !autoFocusEnabled) return;
             const input = document.getElementById('barcodeInput');
             if (!input) return;
-            input.focus();
+            if (!manualKeypadActive) {
+                applyKeyboardMode(input);
+            }
+            input.focus({ preventScroll: true });
             if (selectAll && input.value) {
                 input.select();
             }
@@ -490,6 +534,7 @@
 
         function handleScanSubmit(event) {
             if (event) event.preventDefault();
+            clearTimeout(autoEnterTimer);
             const input = document.getElementById('barcodeInput');
             const code = normalizeCode(input.value);
 
@@ -498,6 +543,8 @@
                 return;
             }
 
+            manualKeypadActive = false;
+            applyKeyboardMode(input);
             lookupAndDisplayBarcode(code);
 
             const autoClear = document.getElementById('autoClearCheckbox').checked;
@@ -1006,6 +1053,20 @@
 
         window.addEventListener('load', function() {
             loadAppState();
+            const input = document.getElementById('barcodeInput');
+            if (input) {
+                applyKeyboardMode(input);
+                input.addEventListener('input', function() {
+                    clearTimeout(autoEnterTimer);
+                    const autoEnter = document.getElementById('autoEnterCheckbox');
+                    if (!autoEnter || !autoEnter.checked) return;
+                    if (normalizeCode(input.value).length >= 3) {
+                        autoEnterTimer = setTimeout(() => {
+                            handleScanSubmit(null);
+                        }, 90);
+                    }
+                });
+            }
             focusScannerInput();
             syncFromSheet(false);
         });
