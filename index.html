@@ -49,11 +49,15 @@
             </div>
             <div>
                 <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white leading-none">ZONE SCANNER</h1>
-                <p class="text-[11px] text-slate-400 font-medium mt-0.5">PDA Receiving Assistant</p>
+                <p id="syncStatusText" class="text-[11px] text-slate-400 font-medium mt-0.5">PDA Receiving Assistant</p>
             </div>
         </div>
 
         <div class="flex items-center gap-1.5">
+            <button id="syncBtn" type="button" onclick="syncFromSheet(true)" class="min-h-[40px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-bold flex items-center gap-1 active:scale-95 transition" title="Sync from Google Sheet">
+                <span id="syncIcon">🔄</span>
+                <span class="hidden sm:inline">Sync</span>
+            </button>
             <button id="soundToggleBtn" type="button" onclick="toggleSound()" class="min-h-[40px] px-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5 active:scale-95 transition">
                 <span id="soundIcon">🔊</span>
                 <span id="soundLabel" class="hidden sm:inline">Sound ON</span>
@@ -257,6 +261,7 @@
     </div>
 
     <script>
+        const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycby10jOSOk9lLYrDmYJatTmsc89YGVDNxOw4VL800afQqw1u2E8ad7LN6EHGo_ru6DwTxQ/exec';
         const STORAGE_KEY = 'pda_zone_master_v1';
         const SETTINGS_KEY = 'pda_zone_settings_v1';
 
@@ -277,6 +282,96 @@
         let autoFocusEnabled = true;
         let currentTab = 'scan';
         let audioCtx = null;
+
+        function setSyncStatus(text, isError = false) {
+            const el = document.getElementById('syncStatusText');
+            if (!el) return;
+            el.textContent = text;
+            el.className = isError
+                ? 'text-[11px] text-amber-400 font-medium mt-0.5'
+                : 'text-[11px] text-emerald-400 font-medium mt-0.5';
+        }
+
+        async function pushItemToSheet(item) {
+            if (!GAS_WEB_APP_URL) return false;
+            try {
+                setSyncStatus('Saving to Sheet...');
+                await fetch(GAS_WEB_APP_URL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        code: item.code,
+                        zone: item.zone,
+                        name: item.name || ''
+                    })
+                });
+                setSyncStatus('Synced with Sheet');
+                return true;
+            } catch (err) {
+                setSyncStatus('Offline cache saved', true);
+                return false;
+            }
+        }
+
+        async function pushBulkToSheet(entries) {
+            if (!GAS_WEB_APP_URL || !entries.length) return;
+            try {
+                setSyncStatus('Uploading to Sheet...');
+                for (const [code, zone, name] of entries) {
+                    await fetch(GAS_WEB_APP_URL, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify({ code, zone, name: name || '' })
+                    });
+                }
+                setSyncStatus('Synced with Sheet');
+            } catch (err) {
+                setSyncStatus('Local saved (Sync later)', true);
+            }
+        }
+
+        async function syncFromSheet(showFeedback = false) {
+            if (!GAS_WEB_APP_URL) return;
+            const icon = document.getElementById('syncIcon');
+            if (icon) icon.textContent = '⏳';
+            setSyncStatus('Syncing Sheet...');
+            try {
+                const res = await fetch(GAS_WEB_APP_URL + '?t=' + Date.now());
+                const data = await res.json();
+                if (data && data.ok && data.items && typeof data.items === 'object') {
+                    const merged = {};
+                    Object.keys(data.items).forEach((k, idx) => {
+                        const row = data.items[k];
+                        const code = normalizeCode(row.code || k);
+                        const zone = String(row.zone || '').trim().toUpperCase();
+                        if (code && ['CHILLER', 'FROZEN', 'AMBIENT'].includes(zone)) {
+                            merged[code] = {
+                                code,
+                                zone,
+                                name: String(row.name || '').trim(),
+                                updatedAt: Date.now() + idx
+                            };
+                        }
+                    });
+                    if (Object.keys(merged).length > 0) {
+                        itemDatabase = merged;
+                        saveDatabase();
+                    }
+                    setSyncStatus('Synced with Sheet');
+                    if (showFeedback) showToast('Google Sheet থেকে ডাটা সিঙ্ক হয়েছে!', '🔄');
+                } else {
+                    setSyncStatus('Sheet connected');
+                    if (showFeedback) showToast('Sheet-এ নতুন রো পাওয়া যায়নি', 'ℹ️');
+                }
+            } catch (err) {
+                setSyncStatus('Using local cache', true);
+                if (showFeedback) showToast('Sheet সিঙ্ক করা যায়নি, লোকাল ডাটা সচল আছে', '⚠️');
+            } finally {
+                if (icon) icon.textContent = '🔄';
+            }
+        }
 
         function playBeep(type) {
             if (!soundEnabled) return;
@@ -513,19 +608,21 @@
             }
         }
 
-        function quickAssignUnknown(code, zone) {
+        async function quickAssignUnknown(code, zone) {
             const cleanCode = normalizeCode(code);
             if (!cleanCode) return;
 
-            itemDatabase[cleanCode] = {
+            const record = {
                 code: cleanCode,
                 zone: zone,
                 name: '',
                 updatedAt: Date.now()
             };
+            itemDatabase[cleanCode] = record;
             saveDatabase();
             playBeep('SAVED');
-            showToast(`${cleanCode} → ${zone} সেভ হয়েছে!`, '✅');
+            showToast(`${cleanCode} → ${zone} সেভ হচ্ছে...`, '✅');
+            await pushItemToSheet(record);
 
             lookupAndDisplayBarcode(cleanCode);
             focusScannerInput();
@@ -644,7 +741,7 @@
             event.preventDefault();
         }
 
-        function submitManualZone(zone) {
+        async function submitManualZone(zone) {
             const codeInput = document.getElementById('addCodeInput');
             const nameInput = document.getElementById('addNameInput');
             const code = normalizeCode(codeInput.value);
@@ -656,15 +753,17 @@
                 return;
             }
 
-            itemDatabase[code] = {
+            const record = {
                 code,
                 zone,
                 name,
                 updatedAt: Date.now()
             };
+            itemDatabase[code] = record;
             saveDatabase();
             playBeep('SAVED');
             showToast(`${code} → ${zone} সেভ হয়েছে`, '✅');
+            await pushItemToSheet(record);
 
             codeInput.value = '';
             nameInput.value = '';
@@ -678,9 +777,10 @@
             return null;
         }
 
-        function processBulkText(rawText) {
+        async function processBulkText(rawText) {
             const lines = rawText.split(/\r?\n/);
             let importedCount = 0;
+            const importedEntries = [];
 
             lines.forEach(line => {
                 const trimmed = line.trim();
@@ -701,12 +801,14 @@
                 const name = parts[2] ? parts.slice(2).join(' ').trim() : '';
 
                 if (code && validZone) {
+                    const finalName = name || (itemDatabase[code] ? itemDatabase[code].name : '');
                     itemDatabase[code] = {
                         code,
                         zone: validZone,
-                        name: name || (itemDatabase[code] ? itemDatabase[code].name : ''),
+                        name: finalName,
                         updatedAt: Date.now()
                     };
+                    importedEntries.push([code, validZone, finalName]);
                     importedCount++;
                 }
             });
@@ -715,20 +817,21 @@
                 saveDatabase();
                 playBeep('SAVED');
                 showToast(`${importedCount} টি আইটেম সফলভাবে সেভ হয়েছে!`, '✅');
+                await pushBulkToSheet(importedEntries);
             } else {
                 showToast('সঠিক ফরম্যাটে ডাটা পাওয়া যায়নি (Barcode, Zone)', '⚠️');
             }
             return importedCount;
         }
 
-        function handleBulkImport() {
+        async function handleBulkImport() {
             const textarea = document.getElementById('bulkPasteInput');
             const text = textarea.value;
             if (!text.trim()) {
                 showToast('আগে Excel বা CSV ডাটা পেস্ট করুন!', '⚠️');
                 return;
             }
-            const count = processBulkText(text);
+            const count = await processBulkText(text);
             if (count > 0) {
                 textarea.value = '';
             }
@@ -738,8 +841,8 @@
             const file = event.target.files[0];
             if (!file) return;
             const reader = new FileReader();
-            reader.onload = function(e) {
-                processBulkText(e.target.result);
+            reader.onload = async function(e) {
+                await processBulkText(e.target.result);
                 event.target.value = '';
             };
             reader.readAsText(file);
@@ -848,12 +951,13 @@
             }).join('');
         }
 
-        function changeItemZone(code, newZone) {
+        async function changeItemZone(code, newZone) {
             if (!itemDatabase[code]) return;
             itemDatabase[code].zone = newZone;
             itemDatabase[code].updatedAt = Date.now();
             saveDatabase();
             showToast(`${code} → ${newZone} আপডেট হয়েছে`, '✅');
+            await pushItemToSheet(itemDatabase[code]);
         }
 
         function deleteItem(code) {
@@ -903,6 +1007,7 @@
         window.addEventListener('load', function() {
             loadAppState();
             focusScannerInput();
+            syncFromSheet(false);
         });
     </script>
 </body>
